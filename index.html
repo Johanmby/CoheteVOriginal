@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cohete de Agua — Simulación</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0e1a;
+  --bg2: #111827;
+  --bg3: #1a2235;
+  --border: rgba(255,255,255,0.08);
+  --border2: rgba(255,255,255,0.14);
+  --text: #e8edf5;
+  --text2: #8a9ab5;
+  --text3: #4a5568;
+  --accent: #3b82f6;
+  --accent2: #06d6a0;
+  --accent3: #f59e0b;
+  --red: #ef4444;
+  --mono: 'Space Mono', monospace;
+  --sans: 'DM Sans', sans-serif;
+  --radius: 12px;
+  --radius-sm: 8px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  padding: 16px;
+}
+
+/* ── Header ── */
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.header-left h1 {
+  font-family: var(--mono);
+  font-size: clamp(15px, 3vw, 20px);
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--text);
+  line-height: 1.2;
+}
+.header-left p {
+  font-size: 12px;
+  color: var(--text2);
+  margin-top: 4px;
+  font-family: var(--mono);
+}
+.badge-alpha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(59,130,246,0.12);
+  border: 1px solid rgba(59,130,246,0.3);
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.badge-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+
+/* ── Phase badge ── */
+.phase-wrap { margin-bottom: 10px; }
+.phase-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  transition: all 0.3s;
+}
+.p-listo  { background: rgba(138,154,181,0.12); color: var(--text2); border: 1px solid rgba(138,154,181,0.2); }
+.p-prop   { background: rgba(6,214,160,0.12);   color: var(--accent2); border: 1px solid rgba(6,214,160,0.3); }
+.p-apogeo { background: rgba(245,158,11,0.12);  color: var(--accent3); border: 1px solid rgba(245,158,11,0.3); }
+.p-caida  { background: rgba(239,68,68,0.12);   color: var(--red); border: 1px solid rgba(239,68,68,0.3); }
+.p-tierra { background: rgba(6,214,160,0.12);   color: var(--accent2); border: 1px solid rgba(6,214,160,0.3); }
+.p-coast  { background: rgba(59,130,246,0.12);  color: var(--accent); border: 1px solid rgba(59,130,246,0.3); }
+
+/* ── Main layout ── */
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto;
+  gap: 14px;
+}
+
+/* Left column: canvas */
+.sim-col {
+  grid-column: 1;
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Right column */
+.right-col {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── Card ── */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+}
+.card-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  margin-bottom: 12px;
+}
+
+/* ── Canvas wrapper ── */
+.canvas-wrap {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  position: relative;
+  flex: 1;
+}
+#simCanvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--radius-sm);
+}
+
+/* ── Metrics grid ── */
+.metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.metric {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  transition: border-color 0.3s;
+}
+.metric.active { border-color: var(--accent); }
+.metric-label {
+  font-size: 10px;
+  color: var(--text3);
+  font-family: var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-bottom: 3px;
+}
+.metric-value {
+  font-family: var(--mono);
+  font-size: clamp(16px, 2.5vw, 22px);
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+}
+.metric-unit {
+  font-size: 10px;
+  color: var(--text3);
+  font-family: var(--mono);
+  margin-top: 2px;
+}
+
+/* ── Controls ── */
+.ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ctrl-label {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text2);
+  min-width: 80px;
+}
+.ctrl-row input[type=range] {
+  flex: 1;
+  -webkit-appearance: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg3);
+  outline: none;
+  cursor: pointer;
+}
+.ctrl-row input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 6px rgba(59,130,246,0.5);
+}
+.ctrl-row input[type=range]::-moz-range-thumb {
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: none;
+}
+.ctrl-val {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 36px;
+  text-align: right;
+}
+
+/* ── Preset buttons ── */
+.presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.preset-btn {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 6px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.2s;
+  color: var(--text2);
+}
+.preset-btn:hover { border-color: var(--border2); background: var(--bg2); }
+.preset-btn.active { border-color: var(--accent); background: rgba(59,130,246,0.08); }
+.preset-alpha {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text2);
+  display: block;
+}
+.preset-joules {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 700;
+  display: block;
+  margin-top: 2px;
+}
+.j-green { color: var(--accent2); }
+.j-blue  { color: var(--accent); }
+.j-red   { color: var(--red); }
+
+/* ── Action buttons ── */
+.btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.btn {
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+  letter-spacing: 0.3px;
+}
+.btn:hover { background: var(--bg3); }
+.btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  box-shadow: 0 0 16px rgba(59,130,246,0.3);
+}
+.btn.primary:hover { background: #2563eb; box-shadow: 0 0 24px rgba(59,130,246,0.4); }
+
+/* ── Charts ── */
+.chart-wrap {
+  position: relative;
+  height: 140px;
+}
+
+/* ── Legend ── */
+.legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.leg {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--text2);
+  font-family: var(--mono);
+}
+.leg-line {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+.leg-dash {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed currentColor;
+}
+
+/* ── Work total info ── */
+.work-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.work-big {
+  font-family: var(--mono);
+  font-size: clamp(24px, 4vw, 36px);
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+}
+.work-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; font-family: var(--mono); }
+.work-sub { font-size: 10px; color: var(--text3); margin-top: 3px; font-family: var(--mono); }
+.params-mini {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+}
+.param-row {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text3);
+}
+.param-row span { color: var(--text2); }
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  body { padding: 12px; }
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+  }
+  .sim-col {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .right-col {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  #simCanvas { max-height: 360px; object-fit: contain; }
+}
+
+@media (max-width: 480px) {
+  .header-left h1 { font-size: 14px; }
+  .metrics { grid-template-columns: 1fr 1fr; }
+  .presets { grid-template-columns: repeat(3, 1fr); }
+  .chart-wrap { height: 120px; }
+  .work-big { font-size: 28px; }
+}
+
+@media (min-width: 1200px) {
+  .layout { grid-template-columns: 380px 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>Cohete de Agua · Simulación</h1>
+    <p>Trabajo gravitacional · Masa variable · Método de discos</p>
+  </div>
+  <div class="badge-alpha">
+    <div class="badge-dot"></div>
+    <span id="headerAlpha">α = 0.00</span>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- ── LEFT: Canvas ── -->
+  <div class="sim-col">
+    <div class="canvas-wrap">
+      <div class="phase-wrap">
+        <div id="phaseLabel" class="phase-badge p-listo">● Listo para lanzar</div>
+      </div>
+      <canvas id="simCanvas" width="320" height="440"></canvas>
+    </div>
+  </div>
+
+  <!-- ── RIGHT ── -->
+  <div class="right-col">
+
+    <!-- Controls -->
+    <div class="card">
+      <div class="card-title">Parámetros</div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-label">Remanente α</span>
+        <input type="range" id="alphaCtrl" min="0" max="0.5" step="0.01" value="0" oninput="setAlpha(this.value)">
+        <span class="ctrl-val" id="alphaDisp">0.00</span>
+      </div>
+
+      <div class="presets">
+        <button class="preset-btn active" id="pre0" onclick="setPreset(0,'pre0')">
+          <span class="preset-alpha">α = 0.00</span>
+          <span class="preset-joules j-green">49.4 J</span>
+        </button>
+        <button class="preset-btn" id="pre025" onclick="setPreset(0.25,'pre025')">
+          <span class="preset-alpha">α = 0.25</span>
+          <span class="preset-joules j-blue">58.6 J</span>
+        </button>
+        <button class="preset-btn" id="pre05" onclick="setPreset(0.5,'pre05')">
+          <span class="preset-alpha">α = 0.50</span>
+          <span class="preset-joules j-red">67.7 J</span>
+        </button>
+      </div>
+
+      <div class="ctrl-row">
+        <span class="ctrl-label">Velocidad sim.</span>
+        <input type="range" id="speedCtrl" min="0.5" max="3" step="0.5" value="1" oninput="setSpeed(this.value)">
+        <span class="ctrl-val" id="speedDisp">1.0×</span>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn primary" id="launchBtn" onclick="launchRocket()">▶ Lanzar</button>
+        <button class="btn" id="resetBtn" onclick="resetSim()">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- Metrics -->
+    <div class="metrics">
+      <div class="metric" id="mAltCard">
+        <div class="metric-label">Altura</div>
+        <div class="metric-value" id="mAlt">0.0</div>
+        <div class="metric-unit">metros</div>
+      </div>
+      <div class="metric" id="mVelCard">
+        <div class="metric-label">Velocidad</div>
+        <div class="metric-value" id="mVel">0.0</div>
+        <div class="metric-unit">m/s</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Masa sistema</div>
+        <div class="metric-value" id="mMasa">586</div>
+        <div class="metric-unit">gramos</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">F(y) = m·g</div>
+        <div class="metric-value" id="mFuerza">5.74</div>
+        <div class="metric-unit">Newtons</div>
+      </div>
+    </div>
+
+    <!-- Work chart -->
+    <div class="card">
+      <div class="card-title">Trabajo acumulado W(y)</div>
+      <div class="chart-wrap">
+        <canvas id="wChart" aria-label="Trabajo acumulado vs altura"></canvas>
+      </div>
+      <div class="legend">
+        <div class="leg"><div class="leg-line" style="background:#3b82f6"></div>W(y) acumulado (J)</div>
+        <div class="leg"><div class="leg-dash" style="color:#06d6a0"></div>F(y) peso (N)</div>
+      </div>
+    </div>
+
+    <!-- Trajectory chart -->
+    <div class="card">
+      <div class="card-title">Trayectoria del cohete</div>
+      <div class="chart-wrap">
+        <canvas id="tChart" aria-label="Altura vs tiempo"></canvas>
+      </div>
+      <div class="legend">
+        <div class="leg"><div class="leg-line" style="background:#f59e0b"></div>Altura (m)</div>
+        <div class="leg"><div class="leg-line" style="background:#a78bfa"></div>Velocidad (m/s)</div>
+      </div>
+    </div>
+
+    <!-- Work total -->
+    <div class="card">
+      <div class="work-info">
+        <div>
+          <div class="work-label">Trabajo total W</div>
+          <div class="work-big" id="mTrabajo">49.4</div>
+          <div class="work-sub">Joules · α = <span id="alphaFinal">0.00</span> · H = 15 m</div>
+        </div>
+        <div class="params-mini">
+          <div class="param-row">Mc = <span>86 g</span></div>
+          <div class="param-row">M₀ = <span>500 g</span></div>
+          <div class="param-row">g  = <span>9.8 m/s²</span></div>
+          <div class="param-row">H  = <span>15 m</span></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+// ── Constants ──
+const H_MAX = 15, MC = 0.086, M0 = 0.5, G = 9.8;
+let alpha = 0, simSpeed = 1, animId = null, running = false;
+let posY = 0, velY = 0, simPhase = 'listo';
+let wAccum = 0, prevY = 0, lastTs = null, elapsedT = 0;
+let trailPts = [], activePreset = 'pre0';
+
+// ── Physics ──
+function calcMass(y) {
+  const yc = Math.min(Math.max(y, 0), H_MAX);
+  return MC + M0 * (1 - (1 - alpha) / H_MAX * yc);
+}
+function calcFuerza(y) { return calcMass(y) * G; }
+function calcWTotal(a) { return MC * G * H_MAX + M0 * G * (H_MAX - (1 - a) * H_MAX / 2); }
+
+// ── Controls ──
+function setAlpha(v) {
+  alpha = parseFloat(v);
+  document.getElementById('alphaDisp').textContent = alpha.toFixed(2);
+  document.getElementById('alphaFinal').textContent = alpha.toFixed(2);
+  document.getElementById('headerAlpha').textContent = 'α = ' + alpha.toFixed(2);
+  document.getElementById('mTrabajo').textContent = calcWTotal(alpha).toFixed(1);
+  if (!running) { drawScene(0); updateMetrics(0, 0); }
+}
+function setPreset(v, id) {
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  activePreset = id;
+  alpha = v;
+  document.getElementById('alphaCtrl').value = v;
+  setAlpha(v);
+}
+function setSpeed(v) {
+  simSpeed = parseFloat(v);
+  document.getElementById('speedDisp').textContent = parseFloat(v).toFixed(1) + '×';
+}
+
+// ── Canvas ──
+const CV = document.getElementById('simCanvas');
+const CTX = CV.getContext('2d');
+const CW = 320, CH = 440;
+
+function worldToCanvas(y) {
+  const viewMin = Math.max(0, posY - 6);
+  const viewMax = viewMin + 14;
+  return (CH - 50) - (y - viewMin) / (viewMax - viewMin) * (CH - 50);
+}
+
+const clouds = [
+  { rx: 0.18, ry: 0.25, s: 1.0 },
+  { rx: 0.72, ry: 0.55, s: 0.8 },
+  { rx: 0.42, ry: 0.75, s: 1.1 },
+  { rx: 0.82, ry: 0.32, s: 0.9 },
+];
+
+function drawScene(y) {
+  CTX.clearRect(0, 0, CW, CH);
+
+  // Sky gradient — day at ground (prog=0), darkens toward space (prog=1)
+  const prog = Math.min(y / H_MAX, 1);
+  const grad = CTX.createLinearGradient(0, 0, 0, CH);
+  // top color: bright day blue → deep space navy
+  const r1 = Math.round(100 - prog * 90), g1 = Math.round(180 - prog * 166), b1 = Math.round(240 - prog * 214);
+  // bottom color: light sky → slightly darker space
+  const r2 = Math.round(160 - prog * 150), g2 = Math.round(210 - prog * 196), b2 = Math.round(255 - prog * 230);
+  grad.addColorStop(0, `rgb(${r1},${g1},${b1})`);
+  grad.addColorStop(1, `rgb(${r2},${g2},${b2})`);
+  CTX.fillStyle = grad;
+  CTX.fillRect(0, 0, CW, CH);
+
+  // Stars — only visible when high up (prog > 0.5)
+  if (prog > 0.4) {
+    const starOpacity = (prog - 0.4) / 0.6;
+    CTX.fillStyle = `rgba(255,255,255,${starOpacity * 0.8})`;
+    [[40,20],[90,60],[180,30],[260,15],[300,80],[60,110],[220,90],[150,50]].forEach(([sx,sy]) => {
+      CTX.beginPath(); CTX.arc(sx, sy, 0.8, 0, Math.PI * 2); CTX.fill();
+    });
+  }
+
+  // Grid lines
+  CTX.strokeStyle = 'rgba(0,0,0,0.12)';
+  CTX.setLineDash([4, 6]); CTX.lineWidth = 0.5;
+  for (let h = 0; h <= 20; h += 5) {
+    const py = worldToCanvas(h);
+    if (py < 0 || py > CH) continue;
+    CTX.beginPath(); CTX.moveTo(0, py); CTX.lineTo(CW, py); CTX.stroke();
+    // Label color: dark on day sky, light on night sky
+    const labelAlpha = prog < 0.5 ? `rgba(0,0,0,0.55)` : `rgba(255,255,255,0.7)`;
+    CTX.fillStyle = labelAlpha;
+    CTX.font = '10px Space Mono, monospace';
+    CTX.fillText(h + 'm', 8, py - 4);
+  }
+  CTX.setLineDash([]);
+
+  // Clouds — bright white in day, fade when sky darkens
+  clouds.forEach(c => {
+    const wy = c.ry * H_MAX;
+    const py = worldToCanvas(wy);
+    if (py < -30 || py > CH + 30) return;
+    const alpha_c = 0.85 - prog * 0.7;
+    CTX.fillStyle = `rgba(255,255,255,${alpha_c})`;
+    CTX.beginPath(); CTX.ellipse(c.rx * CW, py, 40 * c.s, 13 * c.s, 0, 0, Math.PI * 2); CTX.fill();
+    CTX.beginPath(); CTX.ellipse(c.rx * CW - 18 * c.s, py + 5 * c.s, 24 * c.s, 10 * c.s, 0, 0, Math.PI * 2); CTX.fill();
+    CTX.beginPath(); CTX.ellipse(c.rx * CW + 18 * c.s, py + 5 * c.s, 18 * c.s, 9 * c.s, 0, 0, Math.PI * 2); CTX.fill();
+  });
+
+  // Ground — bright daytime green
+  const gy = worldToCanvas(0);
+  if (gy < CH) {
+    const ggrad = CTX.createLinearGradient(0, gy, 0, CH);
+    ggrad.addColorStop(0, '#4a9e3f');
+    ggrad.addColorStop(1, '#2d6e25');
+    CTX.fillStyle = ggrad;
+    CTX.fillRect(0, gy, CW, CH - gy);
+    CTX.fillStyle = '#6abf5e';
+    CTX.fillRect(0, gy, CW, 3);
+  }
+
+  // Launch pad
+  if (gy < CH + 20) {
+    CTX.fillStyle = '#374151';
+    CTX.fillRect(CW / 2 - 18, gy - 6, 36, 8);
+    CTX.fillStyle = '#4b5563';
+    CTX.fillRect(CW / 2 - 3, gy - 14, 6, 10);
+  }
+
+  // Trail
+  trailPts.forEach((p, i) => {
+    const py = worldToCanvas(p);
+    if (py < 0 || py > CH) return;
+    const fade = i / trailPts.length;
+    CTX.fillStyle = `rgba(59,130,246,${fade * 0.5})`;
+    CTX.beginPath(); CTX.arc(CW / 2, py, 2, 0, Math.PI * 2); CTX.fill();
+  });
+
+  // Propulsion water spray
+  if (simPhase === 'prop') {
+    const px = CW / 2, py = worldToCanvas(y);
+    for (let i = 0; i < 12; i++) {
+      const sp = (Math.random() - 0.5) * 14;
+      const len = 14 + Math.random() * 26;
+      const alpha_s = 0.4 + Math.random() * 0.5;
+      CTX.strokeStyle = `rgba(100,180,255,${alpha_s})`;
+      CTX.lineWidth = 1.5 + Math.random() * 3;
+      CTX.beginPath(); CTX.moveTo(px + sp * 0.3, py + 14); CTX.lineTo(px + sp, py + 14 + len); CTX.stroke();
+    }
+  }
+
+  // Rocket flame (apogee glow)
+  if (simPhase === 'apogeo') {
+    const px = CW / 2, py = worldToCanvas(y);
+    const glow = CTX.createRadialGradient(px, py, 0, px, py, 40);
+    glow.addColorStop(0, 'rgba(245,158,11,0.3)');
+    glow.addColorStop(1, 'rgba(245,158,11,0)');
+    CTX.fillStyle = glow;
+    CTX.fillRect(px - 40, py - 40, 80, 80);
+  }
+
+  drawRocket(y);
+}
+
+function drawRocket(y) {
+  const px = CW / 2, py = worldToCanvas(y);
+  CTX.save(); CTX.translate(px, py);
+
+  // Body — pink
+  const bodyGrad = CTX.createLinearGradient(-11, 0, 11, 0);
+  bodyGrad.addColorStop(0, '#f9a8c9');
+  bodyGrad.addColorStop(0.4, '#fce4ef');
+  bodyGrad.addColorStop(1, '#e879a0');
+  CTX.fillStyle = bodyGrad;
+  CTX.beginPath();
+  CTX.roundRect(-11, -30, 22, 38, [2]);
+  CTX.fill();
+
+  // Nose cone — pink
+  const noseGrad = CTX.createLinearGradient(-11, -50, 11, -30);
+  noseGrad.addColorStop(0, '#fce4ef');
+  noseGrad.addColorStop(1, '#e879a0');
+  CTX.fillStyle = noseGrad;
+  CTX.beginPath(); CTX.moveTo(-11, -30); CTX.lineTo(0, -54); CTX.lineTo(11, -30); CTX.closePath(); CTX.fill();
+
+  // Window
+  CTX.fillStyle = 'rgba(59,130,246,0.6)';
+  CTX.beginPath(); CTX.ellipse(0, -16, 5, 7, 0, 0, Math.PI * 2); CTX.fill();
+  CTX.strokeStyle = 'rgba(255,255,255,0.5)'; CTX.lineWidth = 0.8; CTX.stroke();
+  // Window shine
+  CTX.fillStyle = 'rgba(255,255,255,0.4)';
+  CTX.beginPath(); CTX.ellipse(-1.5, -18, 2, 2.5, -0.3, 0, Math.PI * 2); CTX.fill();
+
+  // Stripe — hot pink
+  CTX.fillStyle = 'rgba(236,72,153,0.5)';
+  CTX.fillRect(-11, -30, 22, 4);
+
+  // Fins — deep pink
+  CTX.fillStyle = '#db2777';
+  CTX.beginPath(); CTX.moveTo(-11, 5); CTX.lineTo(-24, 22); CTX.lineTo(-11, 18); CTX.closePath(); CTX.fill();
+  CTX.beginPath(); CTX.moveTo(11, 5); CTX.lineTo(24, 22); CTX.lineTo(11, 18); CTX.closePath(); CTX.fill();
+
+  // Nozzle
+  CTX.fillStyle = '#be185d';
+  CTX.fillRect(-6, 8, 12, 5);
+
+  CTX.restore();
+}
+
+function updateMetrics(y, v) {
+  const m = calcMass(y);
+  document.getElementById('mAlt').textContent = Math.max(0, y).toFixed(1);
+  document.getElementById('mVel').textContent = Math.abs(v).toFixed(1);
+  document.getElementById('mMasa').textContent = Math.round(m * 1000);
+  document.getElementById('mFuerza').textContent = (m * G).toFixed(2);
+
+  // Highlight active metrics
+  document.getElementById('mAltCard').classList.toggle('active', running);
+  document.getElementById('mVelCard').classList.toggle('active', running && Math.abs(v) > 0.5);
+}
+
+function setPhase(p) {
+  simPhase = p;
+  const el = document.getElementById('phaseLabel');
+  const map = {
+    listo:  ['● Listo para lanzar', 'p-listo'],
+    prop:   ['▲ Propulsión (agua)', 'p-prop'],
+    coast:  ['◆ Vuelo libre', 'p-coast'],
+    apogeo: ['★ Apogeo — 15 m', 'p-apogeo'],
+    caida:  ['▼ Caída libre', 'p-caida'],
+    tierra: ['■ Aterrizaje', 'p-tierra'],
+  };
+  el.textContent = map[p][0];
+  el.className = 'phase-badge ' + map[p][1];
+}
+
+// ── Charts ──
+let wch = null, tch = null;
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: false,
+  plugins: { legend: { display: false } },
+};
+
+function initCharts() {
+  if (wch) wch.destroy();
+  if (tch) tch.destroy();
+
+  Chart.defaults.color = '#4a5568';
+  Chart.defaults.borderColor = 'rgba(255,255,255,0.06)';
+
+  wch = new Chart(document.getElementById('wChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'W(y) J', data: [], borderColor: '#3b82f6', borderWidth: 2, pointRadius: 0, fill: false, yAxisID: 'y1', tension: 0.3 },
+        { label: 'F(y) N', data: [], borderColor: '#06d6a0', borderWidth: 1.5, pointRadius: 0, fill: false, borderDash: [3, 3], yAxisID: 'y2', tension: 0.3 },
+      ],
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        x: { ticks: { font: { size: 9, family: 'Space Mono' }, color: '#4a5568', maxTicksLimit: 6 }, title: { display: true, text: 'Altura (m)', font: { size: 9, family: 'Space Mono' }, color: '#4a5568' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y1: { position: 'left', ticks: { font: { size: 9, family: 'Space Mono' }, color: '#3b82f6' }, title: { display: true, text: 'W (J)', font: { size: 9, family: 'Space Mono' }, color: '#3b82f6' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        y2: { position: 'right', grid: { drawOnChartArea: false }, ticks: { font: { size: 9, family: 'Space Mono' }, color: '#06d6a0' }, title: { display: true, text: 'F (N)', font: { size: 9, family: 'Space Mono' }, color: '#06d6a0' } },
+      },
+    },
+  });
+
+  tch = new Chart(document.getElementById('tChart'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: 'Altura (m)', data: [], borderColor: '#f59e0b', borderWidth: 2, pointRadius: 0, fill: false, yAxisID: 'yA', tension: 0.4 },
+        { label: 'Velocidad (m/s)', data: [], borderColor: '#a78bfa', borderWidth: 1.5, pointRadius: 0, fill: false, yAxisID: 'yV', tension: 0.4 },
+      ],
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        x: { ticks: { font: { size: 9, family: 'Space Mono' }, color: '#4a5568', maxTicksLimit: 6 }, title: { display: true, text: 'Tiempo (s)', font: { size: 9, family: 'Space Mono' }, color: '#4a5568' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        yA: { position: 'left', ticks: { font: { size: 9, family: 'Space Mono' }, color: '#f59e0b' }, title: { display: true, text: 'Alt (m)', font: { size: 9, family: 'Space Mono' }, color: '#f59e0b' }, grid: { color: 'rgba(255,255,255,0.04)' } },
+        yV: { position: 'right', grid: { drawOnChartArea: false }, ticks: { font: { size: 9, family: 'Space Mono' }, color: '#a78bfa' }, title: { display: true, text: 'Vel (m/s)', font: { size: 9, family: 'Space Mono' }, color: '#a78bfa' } },
+      },
+    },
+  });
+}
+
+function pushWork(y, w, f) {
+  if (!wch) return;
+  wch.data.labels.push(y.toFixed(1));
+  wch.data.datasets[0].data.push(+w.toFixed(2));
+  wch.data.datasets[1].data.push(+f.toFixed(2));
+  wch.update('none');
+}
+
+function pushTraj(t, alt, vel) {
+  if (!tch) return;
+  tch.data.labels.push(t.toFixed(2));
+  tch.data.datasets[0].data.push(+alt.toFixed(2));
+  tch.data.datasets[1].data.push(+Math.abs(vel).toFixed(2));
+  tch.update('none');
+}
+
+// ── Simulation ──
+function launchRocket() {
+  if (running) return;
+  running = true; posY = 0; velY = 0; wAccum = 0; prevY = 0;
+  lastTs = null; trailPts = []; elapsedT = 0;
+  setPhase('prop');
+  document.getElementById('launchBtn').disabled = true;
+  initCharts();
+
+  const v0 = Math.sqrt(2 * G * H_MAX * (1 + (M0 * 0.5) / (MC + M0)));
+  velY = v0;
+  animId = requestAnimationFrame(step);
+}
+
+function step(ts) {
+  if (!lastTs) lastTs = ts;
+  const dt = Math.min((ts - lastTs) / 1000, 0.033) * simSpeed;
+  lastTs = ts;
+  elapsedT += dt;
+
+  const dy = posY - prevY;
+  if (dy > 0.01 && posY <= H_MAX + 0.5) {
+    const fy = calcFuerza((posY + prevY) / 2);
+    wAccum += fy * dy;
+    pushWork(+posY.toFixed(2), +wAccum.toFixed(2), +calcFuerza(posY).toFixed(2));
+    if (trailPts.length === 0 || posY - trailPts[trailPts.length - 1] > 0.2)
+      trailPts.push(posY);
+  }
+  prevY = posY;
+
+  // Always push trajectory (every frame)
+  pushTraj(elapsedT, Math.max(0, posY), velY);
+
+  const weightNow = calcFuerza(posY) * -1;
+  velY += weightNow * dt;
+  posY += velY * dt;
+
+  if (simPhase === 'prop' && posY >= H_MAX) { setPhase('apogeo'); velY = 0; }
+  if (simPhase === 'apogeo') { setPhase('caida'); }
+  if (simPhase === 'caida' && velY === 0) { velY = -0.1; }
+  if (simPhase === 'coast' && velY < 0) { setPhase('caida'); }
+  if (posY >= H_MAX && simPhase === 'prop') { posY = H_MAX; velY = 0; }
+
+  if (posY <= 0 && velY < 0) {
+    posY = 0; velY = 0; running = false;
+    setPhase('tierra');
+    drawScene(0); updateMetrics(0, 0);
+    document.getElementById('launchBtn').disabled = false;
+    document.getElementById('mTrabajo').textContent = wAccum.toFixed(1);
+    // Final push
+    pushTraj(elapsedT, 0, 0);
+    return;
+  }
+
+  drawScene(Math.max(0, posY));
+  updateMetrics(Math.max(0, posY), velY);
+  animId = requestAnimationFrame(step);
+}
+
+function resetSim() {
+  if (animId) { cancelAnimationFrame(animId); animId = null; }
+  running = false; posY = 0; velY = 0; wAccum = 0; prevY = 0;
+  trailPts = []; lastTs = null; elapsedT = 0;
+  setPhase('listo');
+  drawScene(0); updateMetrics(0, 0);
+  initCharts();
+  document.getElementById('launchBtn').disabled = false;
+  document.getElementById('mTrabajo').textContent = calcWTotal(alpha).toFixed(1);
+}
+
+// ── Init ──
+setAlpha(0);
+initCharts();
+drawScene(0);
+</script>
+</body>
+</html>
